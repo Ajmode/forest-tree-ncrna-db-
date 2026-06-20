@@ -1,0 +1,50 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL Database ────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: ncrna-postgres
+    environment:
+      POSTGRES_DB: ncrna_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}  # Change in production!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ncrna_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI Backend ────────────────────────────────────────────
+  backend:
+    build: ./backend
+    container_name: ncrna-backend
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://postgres:postgres@postgres:5432/ncrna_db"
+      DATABASE_URL_SYNC: "postgresql://postgres:postgres@postgres:5432/ncrna_db"
+      DEBUG: "false"
+      CORS_ORIGINS: '["http://localhost", "http://localhost:5173"]'
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Vue3 Frontend (Nginx) ──────────────────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: ncrna-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
